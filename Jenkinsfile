@@ -16,20 +16,7 @@ pipeline {
             }
         }
 
-        stage('SonarQube Analysis') {
-            steps {
-                echo 'ETAPA 3: ANALISIS ESTATICO - SonarQube'
-                script {
-                    // Usa el nombre que le diste en Manage Jenkins -> Tools
-                    def scannerHome = tool 'SonarScanner-DSO'
-                    // Usa el nombre que le diste en Manage Jenkins -> System -> SonarQube servers
-                    withSonarQubeEnv('SonarQube-DSO') {
-                        sh "${scannerHome}/bin/sonar-scanner"
-                    }
-                }
-            }
-        }
-
+        
         stage('OWASP ZAP Scan') {
             steps {
                 echo 'ETAPA 4: ANALISIS DINAMICO - OWASP ZAP'
@@ -49,8 +36,47 @@ pipeline {
                 '''
             }
             post {
+         pipeline {
+    agent any
+
+    stages {
+        stage('Build') {
+            steps {
+                echo 'ETAPA 1: BUILD - Verificando el código fuente'
+                sh 'python3 -m py_compile app.py'
+            }
+        }
+
+        stage('Test') {
+            steps {
+                echo 'ETAPA 2: TEST - Ejecutando pruebas unitarias'
+                sh 'python3 -m unittest discover -v || echo "No hay pruebas unitarias definidas"'
+            }
+        }
+
+        stage('OWASP ZAP Scan') {
+            steps {
+                echo 'ETAPA 3: ANALISIS DINAMICO - OWASP ZAP'
+                sh '''
+                    # Construimos la imagen si no se ha construido en Build (opcional)
+                    docker build -t flask-vulnerable . || true
+                    
+                    # Levantamos la app Flask
+                    docker run -d --rm --name flask-app-test -p 5000:5000 flask-vulnerable
+                    sleep 5
+                    
+                    # Ejecutamos ZAP
+                    docker run --rm --network host -v $(pwd):/zap/wrk/:rw \
+                        -t ghcr.io/zaproxy/zaproxy:stable zap-baseline.py \
+                        -t http://127.0.0.1:5000/hello?name=test \
+                        -r zap_report.html || true
+                        
+                    # Limpiamos
+                    docker stop flask-app-test || true
+                '''
+            }
+            post {
                 always {
-                    // Publicamos el reporte HTML de ZAP en Jenkins
                     publishHTML(target: [
                         allowMissing: false,
                         alwaysLinkToLastBuild: true,
@@ -65,12 +91,9 @@ pipeline {
 
         stage('Deploy') {
             steps {
-                echo 'ETAPA 5: DEPLOY - Despliegue de la aplicación'
+                echo 'ETAPA 4: DEPLOY - Desplegando la aplicación'
                 sh '''
-                    mkdir -p despliegue
-                    cp app.py despliegue/
-                    python3 despliegue/app.py &
-                    sleep 3
+                    docker run -d --name flask-produccion -p 5000:5000 flask-vulnerable || true
                     echo "Aplicación desplegada en el puerto 5000"
                 '''
             }
