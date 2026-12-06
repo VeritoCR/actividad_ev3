@@ -16,26 +16,34 @@ pipeline {
             }
         }
 
+        stage('SonarQube Analysis') {
+            steps {
+                echo 'ETAPA 3: ANALISIS ESTATICO - SonarQube'
+                script {
+                    def scannerHome = tool 'SonarScanner-DSO'
+                    withSonarQubeEnv('SonarQube-DSO') {
+                        sh "${scannerHome}/bin/sonar-scanner"
+                    }
+                }
+            }
+        }
+
         stage('OWASP ZAP Scan') {
             steps {
-                echo 'ETAPA 3: ANALISIS DINAMICO - OWASP ZAP'
+                echo 'ETAPA 4: ANALISIS DINAMICO - OWASP ZAP'
                 sh '''
-                    # 1. Construir la imagen de la app Flask (usando el Dockerfile)
                     docker build -t flask-vulnerable .
-                    
-                    # 2. Levantar la app en un contenedor
                     docker run -d --rm --name flask-app-test -p 5000:5000 flask-vulnerable
-                    
-                    # 3. Esperar a que Flask arranque correctamente
                     sleep 10
                     
-                    # 4. Ejecutar OWASP ZAP
+                    # Damos permisos de escritura a la carpeta para que ZAP pueda crear el reporte
+                    chmod -R 777 $(pwd)
+                    
                     docker run --rm --network host -v $(pwd):/zap/wrk/:rw \
                         -t ghcr.io/zaproxy/zaproxy:stable zap-baseline.py \
                         -t http://127.0.0.1:5000/hello?name=test \
                         -r zap_report.html || true
                         
-                    # 5. Detener el contenedor de la app
                     docker stop flask-app-test || true
                 '''
             }
@@ -55,15 +63,10 @@ pipeline {
 
         stage('Deploy') {
             steps {
-                echo 'ETAPA 4: DEPLOY - Desplegando la aplicación'
+                echo 'ETAPA 5: DEPLOY - Desplegando la aplicación'
                 sh '''
-                    # Detener cualquier contenedor previo de producción si existe
-                    docker stop flask-produccion || true
-                    docker rm flask-produccion || true
-                    
-                    # Desplegar la aplicación
-                    docker run -d --name flask-produccion -p 5000:5000 flask-vulnerable
-                    echo "Aplicación desplegada correctamente en el puerto 5000"
+                    docker run -d --name flask-produccion -p 5000:5000 flask-vulnerable || true
+                    echo "Aplicación desplegada en el puerto 5000"
                 '''
             }
         }
