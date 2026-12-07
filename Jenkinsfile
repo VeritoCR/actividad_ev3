@@ -28,7 +28,7 @@ pipeline {
             }
         }
 
-        stage('OWASP ZAP Scan') {
+                stage('OWASP ZAP Scan') {
             steps {
                 echo 'ETAPA 4: ANALISIS DINAMICO - OWASP ZAP'
                 sh '''
@@ -36,13 +36,15 @@ pipeline {
                     docker run -d --rm --name flask-app-test -p 5000:5000 flask-vulnerable
                     sleep 10
                     
-                    # Damos permisos de escritura a la carpeta para que ZAP pueda crear el reporte
-                    chmod -R 777 $(pwd)
-                    
+                    # Ejecutamos ZAP guardando el reporte en /tmp (que sí tiene permisos)
                     docker run --rm --network host -v $(pwd):/zap/wrk/:rw \
                         -t ghcr.io/zaproxy/zaproxy:stable zap-baseline.py \
                         -t http://127.0.0.1:5000/hello?name=test \
-                        -r zap_report.html || true
+                        -r /tmp/zap_report.html || true
+                        
+                    # Copiamos el reporte de /tmp a la carpeta actual
+                    docker run --rm -v $(pwd):/zap/wrk/:rw --entrypoint cp \
+                        ghcr.io/zaproxy/zaproxy:stable /tmp/zap_report.html /zap/wrk/zap_report.html || true
                         
                     docker stop flask-app-test || true
                 '''
@@ -60,7 +62,6 @@ pipeline {
                 }
             }
         }
-
         stage('Deploy') {
             steps {
                 echo 'ETAPA 5: DEPLOY - Desplegando la aplicación'
