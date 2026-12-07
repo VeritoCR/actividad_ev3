@@ -33,7 +33,7 @@ pipeline {
                 echo 'ETAPA 4: ANALISIS DINAMICO - OWASP ZAP'
                 sh '''
                     docker build -t flask-vulnerable .
-                    docker run -d --rm --name flask-app-test -p 5000:5000 flask-vulnerable
+                    docker run -d --rm --name flask-app-test -p 5001:5000 flask-vulnerable
                     sleep 10
                     
                     # Ejecutamos ZAP guardando el reporte en /tmp (que sí tiene permisos)
@@ -62,17 +62,16 @@ pipeline {
                 }
             }
         }
-        stage('Deploy') {
+                stage('Deploy') {
             steps {
                 echo 'ETAPA 5: DEPLOY - Desplegando la aplicación'
                 sh '''
-                    docker run -d --name flask-produccion -p 5000:5000 flask-vulnerable || true
+                    docker rm -f flask-produccion || true
+                    docker run -d --name flask-produccion -p 5000:5000 flask-vulnerable
                     echo "Aplicación desplegada en el puerto 5000"
                 '''
             }
         }
-    }
-
     post {
         success {
             echo 'PIPELINE COMPLETADO CORRECTAMENTE'
