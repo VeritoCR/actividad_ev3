@@ -1,13 +1,20 @@
 from flask import Flask, request
+from markupsafe import escape
 
 app = Flask(__name__)
+
+# Middleware para añadir cabeceras de seguridad que ZAP pide
+@app.after_request
+def add_security_headers(response):
+    response.headers['X-Frame-Options'] = 'SAMEORIGIN' # Anti-clickjacking
+    response.headers['X-Content-Type-Options'] = 'nosniff'
+    response.headers['Content-Security-Policy'] = "default-src 'self'"
+    return response
 
 @app.route('/hello')
 def hello():
     name = request.args.get('name', 'Mundo')
-    # VULNERABILIDAD XSS REFLEJADO: No se escapa la entrada del usuario
-    return f"<h1>Hello, {name}!</h1>"
+    return f"<h1>Hello, {escape(name)}!</h1>"
 
 if __name__ == '__main__':
-    # VULNERABILIDAD: debug=True expuesto en producción
-    app.run(debug=True, host='0.0.0.0', port=5000)
+    app.run(debug=False, host='127.0.0.1', port=5000)
