@@ -28,26 +28,24 @@ pipeline {
             }
         }
 
-        stage('OWASP ZAP Scan') {
+               stage('OWASP ZAP Scan') {
             steps {
                 echo 'ETAPA 4: ANALISIS DINAMICO - OWASP ZAP'
                 sh '''
-                    # Limpiamos cualquier contenedor de prueba anterior
                     docker rm -f flask-app-test || true
                     
                     docker build -t flask-vulnerable .
-                    # Usamos el puerto 5001 para evitar choques con producción
                     docker run -d --rm --name flask-app-test -p 5001:5000 flask-vulnerable
                     sleep 10
                     
+                    # Aseguramos permisos en la carpeta
+                    chmod 777 .
+                    
+                    # Ejecutamos ZAP y le decimos que guarde en /zap/wrk
                     docker run --rm --network host -v $(pwd):/zap/wrk/:rw \
                         -t ghcr.io/zaproxy/zaproxy:stable zap-baseline.py \
                         -t http://127.0.0.1:5001/hello?name=test \
-                        -r /tmp/zap_report.html || true
-                        
-                    # Copiamos el reporte
-                    docker run --rm -v $(pwd):/zap/wrk/:rw --entrypoint cp \
-                        ghcr.io/zaproxy/zaproxy:stable /tmp/zap_report.html /zap/wrk/zap_report.html || true
+                        -r zap_report.html || true
                         
                     docker stop flask-app-test || true
                 '''
@@ -64,8 +62,7 @@ pipeline {
                     ])
                 }
             }
-        }
-
+        }                    
         stage('Deploy') {
             steps {
                 echo 'ETAPA 5: DEPLOY - Desplegando la aplicación'
